@@ -1,0 +1,73 @@
+﻿@page "/"
+@inject EventService EventService
+@inject SessionService Session
+
+<PageTitle>Event Attendance</PageTitle>
+
+<section class="hero p-4 p-md-5 rounded-4 mb-4 text-white">
+    <span class="badge text-bg-light text-dark mb-2">Coursera · Blazor for Front-End Development</span>
+    <h1 class="display-5 fw-bold">Event Attendance</h1>
+    <p class="lead mb-3">
+        A Blazor Web App that showcases components, two-way binding, routing, validation,
+        session state and an in-memory attendance tracker.
+    </p>
+    <a href="/events" class="btn btn-light btn-lg me-2">Browse events</a>
+    <a href="/register" class="btn btn-outline-light btn-lg">Register</a>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-4">
+        <div class="card card-body h-100 text-center">
+            <div class="display-6 fw-bold text-primary">@EventService.GetEvents().Count</div>
+            <div class="text-muted">events in the catalog</div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card card-body h-100 text-center">
+            <div class="display-6 fw-bold text-primary">@EventService.TotalAttendees()</div>
+            <div class="text-muted">attendees checked in</div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card card-body h-100 text-center">
+            <div class="display-6 fw-bold text-primary">@Session.Registrations.Count</div>
+            <div class="text-muted">registrations in your session</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card card-body h-100 shadow-sm">
+            <h2 class="h5">Session state</h2>
+            @if (Session.IsSignedIn)
+            {
+                <p class="mb-1">Signed in as <strong>@Session.UserName</strong>.</p>
+                <p class="text-muted small">@Session.UserEmail · @Session.TotalSeats seat(s) booked</p>
+                <button class="btn btn-sm btn-outline-danger align-self-start" @onclick="Session.SignOut">
+                    Sign out
+                </button>
+            }
+            else
+            {
+                <p class="text-muted mb-0">
+                    No active session. Register for an event and a scoped <code>SessionService</code>
+                    will remember you across pages for this browser session.
+                </p>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card card-body h-100 shadow-sm">
+            <h2 class="h5">What this project demonstrates</h2>
+            <ul class="mb-0">
+                <li><strong>Event Card</strong> component with two-way binding (<code>@@bind-IsSelected</code>, <code>@@bind-Seats</code>).</li>
+                <li><strong>Routing</strong> with NavLink navigation, <code>/event/{Id:int}</code> route parameters and a NotFound page.</li>
+                <li><strong>Validation</strong> with DataAnnotations, a custom attribute and business rules.</li>
+                <li><strong>Session state</strong> in a scoped service shared by the nav menu and pages.</li>
+                <li><strong>Attendance tracker</strong> that adds and removes attendees per event in memory.</li>
+            </ul>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,215 @@
+@page "/attendance"
+@inject EventService EventService
+@inject SessionService Session
+
+<PageTitle>Attendance</PageTitle>
+
+<h1>Attendance tracker</h1>
+<p class="lead">Add or remove attendees for each event. The data lives in memory in <code>EventService</code> for the lifetime of the server.</p>
+
+<div class="row g-3 align-items-end mb-4">
+    <div class="col-md-6">
+        <label for="event" class="form-label">Event</label>
+        <select id="event" class="form-select" @bind="_selectedEventId">
+            @foreach (var evt in _events)
+            {
+                <option value="@evt.Id">@evt.Title - @evt.StartsAt.ToString("MMM d")</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-6">
+        @if (SelectedEvent is not null)
+        {
+            <div class="d-flex justify-content-between small mb-1">
+                <span>@SeatsTaken / @SelectedEvent.Capacity seats taken</span>
+                <span>@RemainingSeats left</span>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Seats taken"
+                 aria-valuenow="@SeatsTaken" aria-valuemin="0" aria-valuemax="@SelectedEvent.Capacity">
+                <div class="progress-bar @(PercentFull >= 90 ? "bg-danger" : PercentFull >= 60 ? "bg-warning" : "bg-success")"
+                     style="width: @(PercentFull)%">@PercentFull%</div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (SelectedEvent is not null)
+{
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card card-body shadow-sm">
+                <h2 class="h5">Add an attendee</h2>
+
+                @if (!string.IsNullOrEmpty(_formError))
+                {
+                    <div class="alert alert-danger py-2" role="alert">@_formError</div>
+                }
+                @if (!string.IsNullOrEmpty(_formMessage))
+                {
+                    <div class="alert alert-success py-2" role="status">@_formMessage</div>
+                }
+
+                <div class="mb-2">
+                    <label for="name" class="form-label">Name</label>
+                    <input id="name" class="form-control" @bind="_newName" placeholder="Grace Hopper" />
+                </div>
+                <div class="mb-2">
+                    <label for="email" class="form-label">Email</label>
+                    <input id="email" type="email" class="form-control" @bind="_newEmail" placeholder="grace@example.com" />
+                </div>
+                <div class="mb-3">
+                    <label for="seats" class="form-label">Seats</label>
+                    <input id="seats" type="number" min="1" max="5" class="form-control" @bind="_newSeats" />
+                </div>
+
+                <button class="btn btn-primary" @onclick="AddAttendee">Add attendee</button>
+
+                @if (Session.IsSignedIn && !IsSessionUserAttending)
+                {
+                    <button class="btn btn-outline-success ms-2" @onclick="CheckInSessionUser">
+                        Check in @Session.UserName
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Attendees</span>
+                    <span class="badge text-bg-secondary">@Attendees.Count</span>
+                </div>
+
+                @if (Attendees.Count == 0)
+                {
+                    <div class="card-body text-muted">Nobody is checked in yet. Add the first attendee.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Email</th>
+                                    <th scope="col">Seats</th>
+                                    <th scope="col">Checked in</th>
+                                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var attendee in Attendees)
+                                {
+                                    <tr>
+                                        <td>@attendee.Name</td>
+                                        <td class="text-muted small">@attendee.Email</td>
+                                        <td>@attendee.Seats</td>
+                                        <td class="small">@attendee.CheckedInAt.ToString("h:mm tt")</td>
+                                        <td class="text-end">
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => RemoveAttendee(attendee.Id)">
+                                                Remove
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<EventItem> _events = [];
+    private int _selectedEventId;
+    private string _newName = string.Empty;
+    private string _newEmail = string.Empty;
+    private int _newSeats = 1;
+    private string? _formError;
+    private string? _formMessage;
+
+    private EventItem? SelectedEvent => EventService.GetEvent(_selectedEventId);
+    private IReadOnlyList<Attendee> Attendees => EventService.GetAttendees(_selectedEventId);
+    private int SeatsTaken => EventService.GetSeatsTaken(_selectedEventId);
+    private int RemainingSeats => EventService.RemainingSeats(_selectedEventId);
+    private int PercentFull =>
+        SelectedEvent is null || SelectedEvent.Capacity == 0
+            ? 0
+            : (int)Math.Round(SeatsTaken * 100.0 / SelectedEvent.Capacity);
+
+    private bool IsSessionUserAttending =>
+        Session.UserEmail is not null &&
+        Attendees.Any(a => string.Equals(a.Email, Session.UserEmail, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        _events = EventService.GetEvents();
+        _selectedEventId = _events.FirstOrDefault()?.Id ?? 0;
+    }
+
+    private void AddAttendee()
+    {
+        _formError = null;
+        _formMessage = null;
+
+        // Manual validation for this simple form (the registration form uses DataAnnotations).
+        if (string.IsNullOrWhiteSpace(_newName))
+        {
+            _formError = "Name is required.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newEmail) || !_newEmail.Contains('@') || !_newEmail.Contains('.'))
+        {
+            _formError = "Enter a valid email address.";
+            return;
+        }
+
+        if (_newSeats < 1 || _newSeats > 5)
+        {
+            _formError = "Seats must be between 1 and 5.";
+            return;
+        }
+
+        if (RemainingSeats < _newSeats)
+        {
+            _formError = $"Only {RemainingSeats} seat(s) remain for this event.";
+            return;
+        }
+
+        var attendee = EventService.AddAttendee(_selectedEventId, _newName, _newEmail, _newSeats);
+        if (attendee is null)
+        {
+            _formError = "Could not add the attendee. The event may be full.";
+            return;
+        }
+
+        _formMessage = $"{attendee.Name} checked in with {attendee.Seats} seat(s).";
+        _newName = string.Empty;
+        _newEmail = string.Empty;
+        _newSeats = 1;
+    }
+
+    private void CheckInSessionUser()
+    {
+        if (Session.UserName is null || Session.UserEmail is null)
+        {
+            return;
+        }
+
+        _newName = Session.UserName;
+        _newEmail = Session.UserEmail;
+        AddAttendee();
+    }
+
+    private void RemoveAttendee(int attendeeId)
+    {
+        _formMessage = EventService.RemoveAttendee(_selectedEventId, attendeeId)
+            ? "Attendee removed."
+            : null;
+        _formError = null;
+    }
+}

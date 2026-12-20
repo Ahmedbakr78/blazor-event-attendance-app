@@ -1,0 +1,101 @@
+@page "/event/{Id:int}"
+@inject EventService EventService
+@inject SessionService Session
+
+<PageTitle>@(_event?.Title ?? "Event not found")</PageTitle>
+
+@if (_event is null)
+{
+    @* Invalid route parameter values render the shared NotFound component. *@
+    <NotFound Message="@($"No event with ID {Id} was found. It may have been removed.")" />
+}
+else
+{
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/">Home</a></li>
+            <li class="breadcrumb-item"><a href="/events">Events</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@_event.Title</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
+        <div>
+            <span class="badge rounded-pill text-bg-secondary mb-2">@_event.Category</span>
+            <h1 class="mb-1">@_event.Title</h1>
+            <p class="text-muted mb-0">
+                @_event.StartsAt.ToString("dddd, MMMM d yyyy · h:mm tt") · @_event.Location
+            </p>
+        </div>
+        <div class="text-end">
+            <div class="h4 mb-0">@RemainingSeats</div>
+            <div class="small text-muted">seats left of @_event.Capacity</div>
+        </div>
+    </div>
+
+    <p class="mt-3">@_event.Description</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-4">
+            <div class="card card-body h-100">
+                <div class="small text-muted">Organizer</div>
+                <div class="fw-semibold">@_event.Organizer</div>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card card-body h-100">
+                <div class="small text-muted">Attendees</div>
+                <div class="fw-semibold">@AttendeeCount checked in (@SeatsTaken seats)</div>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card card-body h-100">
+                <div class="small text-muted">Your session</div>
+                <div class="fw-semibold">
+                    @(Session.IsRegistered(_event.Id) ? $"Registered for {Session.SeatsFor(_event.Id)} seat(s)" : "Not registered yet")
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a class="btn btn-primary" href="@($"/register/{_event.Id}")">Register for this event</a>
+        <a class="btn btn-outline-primary" href="/attendance">Manage attendance</a>
+        <a class="btn btn-outline-secondary" href="/events">Back to all events</a>
+    </div>
+
+    <h2 class="h5">Other events</h2>
+    <div class="list-group">
+        @foreach (var other in OtherEvents)
+        {
+            <a class="list-group-item list-group-item-action d-flex justify-content-between"
+               href="@($"/event/{other.Id}")">
+                <span>@other.Title</span>
+                <span class="text-muted small">@other.StartsAt.ToString("MMM d")</span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Route parameter from /event/{Id:int}.</summary>
+    [Parameter]
+    public int Id { get; set; }
+
+    private EventItem? _event;
+    private int AttendeeCount => _event is null ? 0 : EventService.GetAttendeeCount(_event.Id);
+    private int SeatsTaken => _event is null ? 0 : EventService.GetSeatsTaken(_event.Id);
+    private int RemainingSeats => _event is null ? 0 : EventService.RemainingSeats(_event.Id);
+
+    private IEnumerable<EventItem> OtherEvents =>
+        _event is null
+            ? []
+            : EventService.GetEvents().Where(e => e.Id != _event.Id).Take(4);
+
+    // Called on first render AND whenever the route parameter changes
+    // (e.g. navigating from /event/1 to /event/2 reuses the component instance).
+    protected override void OnParametersSet()
+    {
+        _event = EventService.GetEvent(Id);
+    }
+}

@@ -1,0 +1,60 @@
+@page "/events"
+@inject EventService EventService
+@inject SessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>Events</PageTitle>
+
+<h1>Upcoming events</h1>
+<p class="lead">Browse the catalog, select the events you are interested in and adjust the seats. The card and this page stay in sync through two-way binding.</p>
+
+<div class="alert alert-info d-flex flex-wrap gap-4 align-items-center">
+    <span><strong>@SelectedCount</strong> event(s) selected</span>
+    <span><strong>@SelectedSeats</strong> seat(s) in total</span>
+    @if (SelectedCount > 0)
+    {
+        <button class="btn btn-sm btn-outline-secondary" @onclick="ClearSelection">Clear selection</button>
+    }
+</div>
+
+<div class="row g-4">
+    @foreach (var evt in _events)
+    {
+        <div class="col-lg-6">
+            <EventCard Event="evt"
+                       @bind-IsSelected="_selected[evt.Id]"
+                       @bind-Seats="_seats[evt.Id]"
+                       AttendeeCount="EventService.GetAttendeeCount(evt.Id)"
+                       OnRegister="GoToRegister" />
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<EventItem> _events = [];
+    private readonly Dictionary<int, bool> _selected = new();
+    private readonly Dictionary<int, int> _seats = new();
+
+    private int SelectedCount => _selected.Count(pair => pair.Value);
+    private int SelectedSeats => _selected.Where(pair => pair.Value).Sum(pair => _seats[pair.Key]);
+
+    protected override void OnInitialized()
+    {
+        _events = EventService.GetEvents();
+        foreach (var evt in _events)
+        {
+            _selected[evt.Id] = Session.IsRegistered(evt.Id);
+            _seats[evt.Id] = 1;
+        }
+    }
+
+    private void ClearSelection()
+    {
+        foreach (var id in _selected.Keys.ToList())
+        {
+            _selected[id] = false;
+        }
+    }
+
+    private void GoToRegister(EventItem evt) => Navigation.NavigateTo($"/register/{evt.Id}");
+}

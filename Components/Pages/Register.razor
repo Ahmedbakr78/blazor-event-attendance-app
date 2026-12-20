@@ -1,0 +1,229 @@
+@page "/register"
+@page "/register/{EventId:int}"
+@inject EventService EventService
+@inject SessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>Register</PageTitle>
+
+<h1>Register for an event</h1>
+
+@if (_success is not null && _successEvent is not null)
+{
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-body">
+            <h2 class="h4 text-success">You're registered! 🎉</h2>
+            <p class="mb-2">
+                <strong>@_success.AttendeeName</strong> (@_success.Email) booked
+                <strong>@_success.Seats seat(s)</strong> for
+                <a href="@($"/event/{_successEvent.Id}")">@_successEvent.Title</a>.
+            </p>
+            <p class="text-muted small mb-3">
+                A confirmation would normally be emailed to you. This demo stores everything in memory.
+            </p>
+            <div class="d-flex gap-2">
+                <a class="btn btn-primary" href="/attendance">Open attendance tracker</a>
+                <button class="btn btn-outline-secondary" @onclick="RegisterAnother">Register another</button>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <EditForm Model="Model" OnValidSubmit="HandleValidSubmit" class="card card-body shadow-sm">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div class="alert alert-danger" role="alert">@_error</div>
+                }
+
+                @if (EventId is > 0 && EventService.GetEvent(EventId.Value) is null)
+                {
+                    <div class="alert alert-warning" role="alert">
+                        Event #@EventId does not exist, so please pick another one below.
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label for="event" class="form-label">Event</label>
+                    <InputSelect id="event" class="form-select" @bind-Value="Model.EventId">
+                        @foreach (var evt in _events)
+                        {
+                            <option value="@evt.Id">@evt.Title (@evt.StartsAt.ToString("MMM d"))</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => Model.EventId" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="name" class="form-label">Full name</label>
+                    <InputText id="name" class="form-control" placeholder="Ada Lovelace" @bind-Value="Model.AttendeeName" />
+                    <ValidationMessage For="() => Model.AttendeeName" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email</label>
+                    <InputText id="email" type="email" class="form-control" placeholder="ada@example.com" @bind-Value="Model.Email" />
+                    <ValidationMessage For="() => Model.Email" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="seats" class="form-label">Seats</label>
+                    <InputNumber id="seats" class="form-control" min="1" max="5" @bind-Value="Model.Seats" />
+                    <ValidationMessage For="() => Model.Seats" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="notes" class="form-label">Notes <span class="text-muted">(optional)</span></label>
+                    <InputTextArea id="notes" class="form-control" rows="3" maxlength="200"
+                                   placeholder="Dietary needs, accessibility requests..." @bind-Value="Model.Notes" />
+                    <ValidationMessage For="() => Model.Notes" />
+                </div>
+
+                <div class="form-check mb-3">
+                    <InputCheckbox id="conduct" class="form-check-input" @bind-Value="Model.AcceptedCodeOfConduct" />
+                    <label for="conduct" class="form-check-label">I accept the code of conduct</label>
+                    <ValidationMessage For="() => Model.AcceptedCodeOfConduct" />
+                </div>
+
+                <button type="submit" class="btn btn-primary">Confirm registration</button>
+            </EditForm>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card card-body shadow-sm mb-4">
+                <h2 class="h5">Session state</h2>
+                @if (Session.IsSignedIn)
+                {
+                    <p class="mb-1">Signed in as <strong>@Session.UserName</strong></p>
+                    <p class="text-muted small mb-2">@Session.UserEmail · @Session.TotalSeats seat(s) booked</p>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="ResetSession">Reset session</button>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">No active session yet. Completing this form creates one.</p>
+                }
+            </div>
+
+            <div class="card card-body shadow-sm">
+                <h2 class="h5">Your registrations</h2>
+                @if (Session.Registrations.Count == 0)
+                {
+                    <p class="text-muted mb-0">Nothing registered in this session yet.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var reg in Session.Registrations)
+                        {
+                            <li class="list-group-item px-0 d-flex justify-content-between">
+                                <span>@EventService.GetEvent(reg.EventId)?.Title</span>
+                                <span class="badge text-bg-primary">@reg.Seats seat(s)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Optional route parameter: /register/{EventId:int} preselects an event.</summary>
+    [Parameter]
+    public int? EventId { get; set; }
+
+    private IReadOnlyList<EventItem> _events = [];
+    private Registration Model { get; set; } = new();
+    private Registration? _success;
+    private EventItem? _successEvent;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _events = EventService.GetEvents();
+        if (_events.Count > 0)
+        {
+            Model.EventId = _events[0].Id;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (EventId is > 0 && EventService.GetEvent(EventId.Value) is not null)
+        {
+            Model.EventId = EventId.Value;
+        }
+    }
+
+    private void HandleValidSubmit()
+    {
+        _error = null;
+
+        var evt = EventService.GetEvent(Model.EventId);
+        if (evt is null)
+        {
+            _error = "That event no longer exists. Please choose another one.";
+            return;
+        }
+
+        // Business rules that DataAnnotations cannot express on their own.
+        if (EventService.GetAttendees(evt.Id)
+            .Any(a => string.Equals(a.Email, Model.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            _error = "This email address is already registered for the selected event.";
+            return;
+        }
+
+        var remaining = EventService.RemainingSeats(evt.Id);
+        if (remaining < Model.Seats)
+        {
+            _error = $"Only {remaining} seat(s) left for {evt.Title}.";
+            return;
+        }
+
+        var attendee = EventService.AddAttendee(evt.Id, Model.AttendeeName, Model.Email, Model.Seats);
+        if (attendee is null)
+        {
+            _error = "Registration failed - the event may be full. Please try again.";
+            return;
+        }
+
+        var registration = new Registration
+        {
+            EventId = Model.EventId,
+            AttendeeName = Model.AttendeeName.Trim(),
+            Email = Model.Email.Trim(),
+            Seats = Model.Seats,
+            Notes = Model.Notes,
+            AcceptedCodeOfConduct = true
+        };
+
+        Session.AddRegistration(registration);
+        _success = registration;
+        _successEvent = evt;
+    }
+
+    private void RegisterAnother()
+    {
+        _success = null;
+        _successEvent = null;
+        _error = null;
+        Model = new Registration
+        {
+            EventId = EventId is > 0 && EventService.GetEvent(EventId.Value) is not null
+                ? EventId.Value
+                : _events.FirstOrDefault()?.Id ?? 0
+        };
+    }
+
+    private void ResetSession()
+    {
+        Session.SignOut();
+        RegisterAnother();
+    }
+}

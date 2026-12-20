@@ -1,0 +1,81 @@
+@* Event Card: displays one event and demonstrates TWO-WAY component binding.
+   The parent uses @bind-IsSelected and @bind-Seats; each parameter has a matching
+   EventCallback (IsSelectedChanged / SeatsChanged) that Blazor wires up. *@
+
+<div class="card event-card h-100 @(IsSelected ? "border-primary shadow-sm" : "")">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="badge rounded-pill text-bg-secondary">@Event.Category</span>
+        <small class="text-muted">@Event.StartsAt.ToString("MMM d · h:mm tt")</small>
+    </div>
+    <div class="card-body d-flex flex-column">
+        <h3 class="h5 card-title">@Event.Title</h3>
+        <p class="card-text text-muted small flex-grow-1">@Event.Description</p>
+
+        <ul class="list-unstyled small mb-3">
+            <li>📍 @Event.Location</li>
+            <li>🎤 @Event.Organizer</li>
+            <li>
+                👥 @AttendeeCount / @Event.Capacity attending
+                <span class="text-muted">(@(Math.Max(0, Event.Capacity - AttendeeCount)) seats left)</span>
+            </li>
+        </ul>
+
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="select-@Event.Id"
+                       checked="@IsSelected" @onchange="OnSelectedChanged" />
+                <label class="form-check-label" for="select-@Event.Id">
+                    @(IsSelected ? "Selected" : "Select")
+                </label>
+            </div>
+
+            <div class="input-group input-group-sm seats-picker">
+                <span class="input-group-text">Seats</span>
+                <input type="number" class="form-control" min="1" max="5"
+                       value="@Seats" @onchange="OnSeatsChanged" />
+            </div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" href="@($"/event/{Event.Id}")">Details</a>
+            <button type="button" class="btn btn-sm btn-primary" @onclick="() => OnRegister.InvokeAsync(Event)">
+                Register@(Seats > 1 ? $" ({Seats} seats)" : "")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public EventItem Event { get; set; } = default!;
+
+    /// <summary>Two-way bound: the parent controls selection.</summary>
+    [Parameter]
+    public bool IsSelected { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsSelectedChanged { get; set; }
+
+    /// <summary>Two-way bound: number of seats the user wants.</summary>
+    [Parameter]
+    public int Seats { get; set; } = 1;
+
+    [Parameter]
+    public EventCallback<int> SeatsChanged { get; set; }
+
+    /// <summary>One-way data used for the capacity display.</summary>
+    [Parameter]
+    public int AttendeeCount { get; set; }
+
+    [Parameter]
+    public EventCallback<EventItem> OnRegister { get; set; }
+
+    private Task OnSelectedChanged(ChangeEventArgs args) =>
+        IsSelectedChanged.InvokeAsync(args.Value is bool value ? value : !IsSelected);
+
+    private Task OnSeatsChanged(ChangeEventArgs args)
+    {
+        var parsed = int.TryParse(args.Value?.ToString(), out var seats) ? Math.Clamp(seats, 1, 5) : Seats;
+        return SeatsChanged.InvokeAsync(parsed);
+    }
+}
